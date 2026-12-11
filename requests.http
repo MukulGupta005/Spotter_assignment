@@ -1,0 +1,32 @@
+@baseUrl = http://127.0.0.1:8000
+
+### 1. Route & Fuel Plan (New York -> Chicago)
+POST {{baseUrl}}/api/route/
+Content-Type: application/json
+
+{
+  "start": "New York, NY",
+  "finish": "Chicago, IL"
+
+}
+
+### 2. Route & Fuel Plan (LA -> New York)
+POST {{baseUrl}}/api/route/
+Content-Type: application/json
+
+{
+  "start": "Los Angeles, CA",
+  "finish": "New York, NY"
+}
+
+### 3. Route & Fuel Plan (Dallas -> Austin)
+POST {{baseUrl}}/api/route/
+Content-Type: application/json
+
+{
+  "start": "Dallas, TX",
+  "finish": "Austin, TX"
+}
+
+### 4. Map UI
+GET {{baseUrl}}/

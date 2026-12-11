@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cheapest Fuel Stops — Route Planner</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; }
+  header { padding: 16px 20px; background: #0f172a; color: #fff; }
+  header h1 { margin: 0 0 4px; font-size: 20px; }
+  header p { margin: 0; color: #cbd5e1; font-size: 14px; }
+  form { display: flex; gap: 8px; padding: 12px 20px; flex-wrap: wrap; align-items: center; }
+  input { padding: 8px 10px; font-size: 15px; min-width: 220px; }
+  button { padding: 9px 16px; font-size: 15px; background: #2563eb; color: #fff; border: 0; cursor: pointer; }
+  #summary { padding: 0 20px 12px; font-size: 15px; }
+  #summary b { color: #166534; }
+  #map { height: 62vh; margin: 0 20px 20px; }
+  #error { color: #b91c1c; padding: 0 20px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Cheapest Fuel Stops</h1>
+  <p>Enter a start and finish in the USA. The API routes with OSRM, then picks the cheapest truckstops from the provided price list — 500-mile range, 10 mpg.</p>
+</header>
+<form id="f">
+  <input id="start" value="New York, NY" aria-label="Start">
+  <input id="finish" value="Chicago, IL" aria-label="Finish">
+  <button type="submit">Plan route</button>
+</form>
+<div id="error"></div>
+<div id="summary"></div>
+<div id="map"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const map = L.map('map').setView([39.5, -98.35], 4);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap contributors'
+}).addTo(map);
+let routeLine = null, markers = [];
+const fmt$ = n => '$' + n.toFixed(2);
+
+document.getElementById('f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const start = document.getElementById('start').value;
+  const finish = document.getElementById('finish').value;
+  document.getElementById('error').textContent = '';
+  document.getElementById('summary').textContent = 'Planning…';
+  const res = await fetch('/api/v1/route/', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({start, finish})
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    document.getElementById('error').textContent = data.error || 'Request failed.';
+    document.getElementById('summary').textContent = '';
+    return;
+  }
+  if (routeLine) map.removeLayer(routeLine);
+  markers.forEach(m => map.removeLayer(m)); markers = [];
+  const latlngs = data.route.geometry.coordinates.map(c => [c[1], c[0]]);
+  routeLine = L.polyline(latlngs, {color: '#2563eb', weight: 4}).addTo(map);
+  const startM = L.marker(latlngs[0]).addTo(map).bindPopup('Start: ' + start);
+  const endM = L.marker(latlngs[latlngs.length - 1]).addTo(map).bindPopup('Finish: ' + finish);
+  markers.push(startM, endM);
+  data.fuel_stops.forEach(s => {
+    const m = L.marker([s.station.lat, s.station.lon]).addTo(map).bindPopup(
+      `<b>Stop ${s.stop_number}: ${s.station.name}</b><br>${s.station.address}, ${s.station.city}, ${s.station.state}<br>` +
+      `${fmt$(s.station.price_per_gallon_usd)}/gal &middot; ${s.gallons_purchased} gal &middot; ${fmt$(s.cost_usd)}<br>` +
+      `${s.distance_from_start_miles} miles from start`);
+    markers.push(m);
+  });
+  map.fitBounds(routeLine.getBounds().pad(0.1));
+  const stops = data.fuel_stops.map(s =>
+    `#${s.stop_number} ${s.station.name} (${s.station.city}, ${s.station.state}) — ${fmt$(s.station.price_per_gallon_usd)}/gal, ${s.gallons_purchased} gal, ${fmt$(s.cost_usd)}`
+  ).join('<br>');
+  document.getElementById('summary').innerHTML =
+    `<b>${data.route.distance_miles} miles, ~${data.route.duration_hours} h.</b> ` +
+    `${data.fuel_stops.length} fuel stop(s), ${data.total_gallons_consumed} gal used, ` +
+    `<b>total fuel cost ${fmt$(data.total_fuel_cost_usd)}</b>.<br>${stops || 'No fuel stop needed — trip is within the 500-mile range.'}`;
+});
+document.getElementById('f').dispatchEvent(new Event('submit'));
+</script>
+</body>
+</html>
